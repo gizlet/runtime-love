@@ -1,0 +1,100 @@
+load("@gizlet_os//devops/bazel/debian:defs.bzl", "debian_rootfs")
+load(
+    "//bazel:runtime.bzl",
+    "engine_build",
+    "engine_runtime_sqfs",
+    "forky_sysroot",
+    "krun_vm_test",
+    "runtime1_fixture",
+    "sdl2_sysroot",
+)
+
+package(default_visibility = ["//visibility:public"])
+
+debian_rootfs(
+    name = "bookworm-root",
+    bootstrap_busybox = "@bookworm//:bootstrap/bin/busybox",
+    debs = "@bookworm//:debs",
+)
+
+forky_sysroot(
+    name = "forky-sysroot",
+    debs = "@forky_build//:debs",
+    out = "forky-sysroot.sqfs",
+    root = ":bookworm-root",
+    suite = "forky",
+)
+
+sdl2_sysroot(
+    name = "sdl2",
+    archive = "@upstream//:SDL2-2.32.10.tar.gz",
+    copyright_out = "sdl2.copyright",
+    dev_tar = "sdl2-dev.tar.gz",
+    root = ":forky-sysroot",
+    shared_lib = "libSDL2-2.0.so.0",
+)
+
+filegroup(
+    name = "sdl2-dev",
+    srcs = [":sdl2"],
+    output_group = "dev",
+)
+
+filegroup(
+    name = "sdl2-lib",
+    srcs = [":sdl2"],
+    output_group = "lib",
+)
+
+engine_build(
+    name = "love",
+    cpus = 4,
+    inputs = {
+        "@upstream//:love-11.5-linux-src.tar.gz": "love.tar.gz",
+        "@upstream//:libtheora_1.2.0+dfsg.orig.tar.gz": "libtheora.tar.gz",
+        ":sdl2-dev": "sdl2-dev.tar.gz",
+    },
+    mem = 4096,
+    mnemonic = "Love115",
+    out = "love-11.5-aarch64.tar.gz",
+    root = ":forky-sysroot",
+    script = "build_love.sh",
+)
+
+engine_runtime_sqfs(
+    name = "runtime",
+    debs = "@forky_runtime_deps//:debs",
+    notices = {
+        "//:LICENSE": "runtime-love",
+    },
+    out = "runtime.sqfs",
+    payload = ":love",
+    root = ":forky-sysroot",
+    script = "package_love.sh",
+)
+
+runtime1_fixture(
+    name = "runtime1-fixture",
+    debs = "@forky_runtime1//:debs",
+    out = "runtime1-fixture.tar.gz",
+    root = ":forky-sysroot",
+    sdl2 = ":sdl2-lib",
+)
+
+krun_vm_test(
+    name = "love_smoke_test",
+    cpus = 4,
+    data = [
+        ":runtime",
+        ":runtime1-fixture",
+    ],
+    guest_args = [
+        "$(rootpath :runtime)",
+        "$(rootpath :runtime1-fixture)",
+    ],
+    mem = 4096,
+    root = ":forky-sysroot",
+    size = "small",
+    src = "smoke_love.sh",
+    timeout = "moderate",
+)
