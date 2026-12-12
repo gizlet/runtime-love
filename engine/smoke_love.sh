@@ -1,13 +1,14 @@
 #!/bin/bash
 # Smoke verification for runtime.sqfs inside the forky VM/namespace:
 #   1. Unpacks runtime.sqfs and asserts zero duplicate libc6 / Mesa / ALSA / SDL2.
-#   2. Verifies LÖVE 11.5 binary, PortMaster symlinks, bundled libs, and notices.
-#   3. Unpacks Runtime 1 fixture and verifies zero unresolved dynamic symbols for
-#      bin/love and every bundled shared library (both with --library-path=$rt1/lib
-#      alone via $ORIGIN RUNPATH and with $rt1/lib:$rootfs/lib).
-#   4. Runs love --version and a headless .love game (conf.lua with
-#      t.modules.window = false + Lua execution writing output) under non-root
-#      UID 20001 / GID 20001 with NoNewPrivs=1 against the Runtime 1 fixture.
+#   2. Verifies bin/love wrapper, lib/love.bin, PortMaster symlinks, bundled libs, and notices.
+#   3. Unpacks Runtime 1 fixture and performs full eager symbol relocation checking
+#      (LD_TRACE_LOADED_OBJECTS=1 LD_WARN=1 LD_BIND_NOW=1) for lib/love.bin and
+#      every bundled shared library against the Runtime 1 fixture.
+#   4. Executes the shipped launch paths (bin/love, love, love.aarch64, and love.txt
+#      $LOVE_RUN) directly with GIZLET_RUNTIME_1 and LD_BIND_NOW=1 under non-root
+#      UID 20001 / GID 20001 + NoNewPrivs=1, confirming /proc/self/maps loads the
+#      Runtime 1 loader/libc/SDL2 and running a headless .love game writing output.
 set -eu
 
 sqfs=$1
@@ -41,6 +42,7 @@ forbidden=$(find "$rootfs" \( \( -type f -o -type l \) \( \
 
 for req in \
     bin/love \
+    lib/love.bin \
     love \
     love.aarch64 \
     love_11.5 \
@@ -66,17 +68,35 @@ for req in \
     [ -e "$rootfs/$req" ] || { echo "FAIL: missing $req in runtime.sqfs" >&2; exit 1; }
 done
 
-# Verify dynamic resolution of bin/love using Runtime 1 alone ($ORIGIN RUNPATH resolves lib/).
-ld_out=$("$rt1/lib/ld-linux-aarch64.so.1" --library-path "$rt1/lib" --list "$rootfs/bin/love" 2>&1) || {
-    echo "$ld_out" >&2
-    exit 1
+# Full eager symbol relocation check (equivalent to `ldd -d -r` using Runtime 1's loader).
+check_relocations() {
+    local lib_path=$1
+    local elf=$2
+    local out
+    out=$(LD_TRACE_LOADED_OBJECTS=1 LD_WARN=1 LD_BIND_NOW=1 \
+        "$rt1/lib/ld-linux-aarch64.so.1" --library-path "$lib_path" "$elf" 2>&1) || {
+        echo "FAIL: relocation check exited non-zero for $elf:" >&2
+        echo "$out" >&2
+        exit 1
+    }
+    if printf '%s\n' "$out" | grep -qiE 'not found|undefined symbol'; then
+        echo "FAIL: unresolved dependencies or symbol relocations in $elf:" >&2
+        echo "$out" >&2
+        exit 1
+    fi
+    local leaked
+    leaked=$(printf '%s\n' "$out" | awk '/=> \// {print $3}' | grep -Ev "^($rt1/lib/|$rootfs/lib/)" || true)
+    if [ -n "$leaked" ]; then
+        echo "FAIL: $elf resolved libraries outside Runtime 1 and runtime.sqfs/lib:" >&2
+        echo "$leaked" >&2
+        exit 1
+    fi
+    printf '%s\n' "$out"
 }
-echo "=== bin/love dynamic resolution (Runtime 1 + \$ORIGIN RUNPATH) ==="
+
+echo "=== lib/love.bin eager relocation check (Runtime 1 + \$ORIGIN RUNPATH) ==="
+ld_out=$(check_relocations "$rt1/lib" "$rootfs/lib/love.bin")
 echo "$ld_out"
-if printf '%s\n' "$ld_out" | grep -q 'not found'; then
-    echo "FAIL: unresolved dynamic symbols in bin/love" >&2
-    exit 1
-fi
 for rt1_lib in libSDL2-2.0.so.0 libc.so.6 libstdc++.so.6 libz.so.1; do
     if ! printf '%s\n' "$ld_out" | grep -Fq "$rt1_lib => $rt1/lib/$rt1_lib"; then
         echo "FAIL: expected $rt1_lib to resolve from Runtime 1 ($rt1/lib/$rt1_lib)" >&2
@@ -84,30 +104,16 @@ for rt1_lib in libSDL2-2.0.so.0 libc.so.6 libstdc++.so.6 libz.so.1; do
     fi
 done
 
-# Verify every bundled ELF binary and shared library has 0 unresolved dependencies
-# and does not fall back to the host /usr/lib outside Runtime 1 and runtime.sqfs/lib.
-for elf in "$rootfs/bin/love" "$rootfs"/lib/*.so*; do
+echo "=== Checking eager symbol relocations for every bundled ELF ==="
+for elf in "$rootfs/lib/love.bin" "$rootfs"/lib/*.so*; do
     [ -f "$elf" ] && [ ! -L "$elf" ] || continue
-    out=$("$rt1/lib/ld-linux-aarch64.so.1" --library-path "$rt1/lib:$rootfs/lib" --list "$elf" 2>&1) || {
-        echo "FAIL: ld.so --list failed for $elf:" >&2
-        echo "$out" >&2
-        exit 1
-    }
-    if printf '%s\n' "$out" | grep -q 'not found'; then
-        echo "FAIL: unresolved dynamic symbols in $elf:" >&2
-        echo "$out" >&2
-        exit 1
-    fi
-    leaked=$(printf '%s\n' "$out" | awk '/=> \// {print $3}' | grep -Ev "^($rt1/lib/|$rootfs/lib/)" || true)
-    if [ -n "$leaked" ]; then
-        echo "FAIL: $elf resolved libraries outside Runtime 1 and runtime.sqfs/lib:" >&2
-        echo "$leaked" >&2
-        exit 1
-    fi
+    check_relocations "$rt1/lib:$rootfs/lib" "$elf" >/dev/null
+    echo "  OK: ${elf#"$rootfs"/}"
 done
 
 # Build a minimal headless .love archive (t.modules.window = false) exercising LuaJIT,
-# love.filesystem, love.data, love.math, love.physics, and stdout + file output.
+# OpenAL Soft, FreeType2, love.filesystem, love.data, love.math, love.physics, and
+# verifying /proc/self/maps loaded Runtime 1's loader, libc, and SDL2.
 python3 - "$work/smoke.love" <<'PY'
 import sys, zipfile
 
@@ -143,6 +149,15 @@ function love.load()
     local nnp = status:match("NoNewPrivs:%s*(%d+)")
     assert(uid == "20001", "expected UID 20001, got " .. tostring(uid))
     assert(nnp == "1", "expected NoNewPrivs=1, got " .. tostring(nnp))
+
+    local rt1 = assert(os.getenv("GIZLET_RUNTIME_1"), "GIZLET_RUNTIME_1 must be set")
+    local maps_file = assert(io.open("/proc/self/maps", "r"))
+    local maps = maps_file:read("*a")
+    maps_file:close()
+    for _, lib in ipairs({"ld-linux-aarch64.so.1", "libc.so.6", "libSDL2-2.0.so.0"}) do
+        local needle = rt1 .. "/lib/" .. lib
+        assert(maps:find(needle, 1, true), "expected Runtime 1 mapping " .. needle)
+    end
 
     local compressed = love.data.compress("string", "zlib", "gizlet-runtime-love-smoke")
     local restored = love.data.decompress("string", "zlib", compressed)
@@ -195,7 +210,8 @@ mkdir -p "$home/.config" "$home/.local/share" "$cache/mesa" "$out_dir"
 chown -R 20001:20001 "$home" "$cache" "$out_dir"
 chmod 0755 "$home" "$home/.config" "$home/.local/share" "$cache" "$cache/mesa" "$out_dir"
 
-# Execute all LÖVE smoke checks under non-root UID 20001 / GID 20001 + NoNewPrivs=1.
+# Execute the shipped launch paths directly (NO manual ld.so invocation) with
+# GIZLET_RUNTIME_1 and LD_BIND_NOW=1 under non-root UID 20001 + NoNewPrivs=1.
 python3 - "$rt1" "$rootfs" "$work/smoke.love" "$home" "$cache" "$out_dir" <<'PY'
 import ctypes
 import os
@@ -204,7 +220,6 @@ import subprocess
 import sys
 
 rt1, rootfs, love_game, home, cache, out_dir = sys.argv[1:]
-ld_so = f"{rt1}/lib/ld-linux-aarch64.so.1"
 
 libc = ctypes.CDLL("libc.so.6", use_errno=True)
 PR_SET_NO_NEW_PRIVS = 38
@@ -220,29 +235,29 @@ def drop_privs() -> None:
         raise OSError(err, os.strerror(err))
 
 
-def run_love(lib_path: str, binary: str, args: list[str], extra_env: dict[str, str] | None = None) -> str:
+def base_env(extra_env: dict[str, str] | None = None) -> dict[str, str]:
     env = {
         "PATH": "/usr/bin:/bin",
+        "GIZLET_RUNTIME_1": rt1,
+        "LD_BIND_NOW": "1",
         "HOME": home,
         "XDG_CONFIG_HOME": f"{home}/.config",
         "XDG_DATA_HOME": f"{home}/.local/share",
         "XDG_CACHE_HOME": cache,
         "MESA_SHADER_CACHE_DIR": f"{cache}/mesa",
-        "__EGL_VENDOR_LIBRARY_DIRS": f"{rt1}/share/glvnd/egl_vendor.d",
-        "LIBGL_DRIVERS_PATH": f"{rt1}/lib/dri",
-        "GBM_BACKENDS_PATH": f"{rt1}/lib/gbm",
-        "ALSA_CONFIG_DIR": f"{rt1}/share/alsa",
-        "ALSA_CONFIG_PATH": f"{rt1}/share/alsa/alsa.conf",
         "SDL_VIDEODRIVER": "dummy",
         "SDL_AUDIODRIVER": "dummy",
         "ALSOFT_DRIVERS": "null",
     }
     if extra_env:
         env.update(extra_env)
-    cmd = [ld_so, "--library-path", lib_path, binary, *args]
+    return env
+
+
+def run_unpriv(cmd: list[str], extra_env: dict[str, str] | None = None) -> str:
     res = subprocess.run(
         cmd,
-        env=env,
+        env=base_env(extra_env),
         preexec_fn=drop_privs,
         capture_output=True,
         text=True,
@@ -254,15 +269,15 @@ def run_love(lib_path: str, binary: str, args: list[str], extra_env: dict[str, s
     return res.stdout + res.stderr
 
 
-for bin_rel in ("bin/love", "love", "love.aarch64"):
-    ver = run_love(f"{rt1}/lib", f"{rootfs}/{bin_rel}", ["--version"])
+for bin_rel in ("bin/love", "love", "love.aarch64", "love_11.5", "love_11.4", "usr/bin/love"):
+    ver = run_unpriv([f"{rootfs}/{bin_rel}", "--version"])
     print(f"{bin_rel} --version: {ver.strip()}")
     assert "LOVE 11.5" in ver, f"unexpected version output for {bin_rel}: {ver!r}"
 
-# 1. Headless .love run using Runtime 1 --library-path only ($ORIGIN RUNPATH loads bundled libs).
+# 1. Headless .love run via shipped bin/love wrapper with LD_BIND_NOW=1 under UID 20001.
 out_file_1 = Path(out_dir) / "run1.txt"
-run1 = run_love(f"{rt1}/lib", f"{rootfs}/bin/love", [love_game], {"LOVE_SMOKE_OUT": str(out_file_1)})
-print("=== headless .love run (UID 20001, Runtime 1 + $ORIGIN RUNPATH) ===")
+run1 = run_unpriv([f"{rootfs}/bin/love", love_game], {"LOVE_SMOKE_OUT": str(out_file_1)})
+print("=== headless .love run (UID 20001, shipped bin/love wrapper, LD_BIND_NOW=1) ===")
 print(run1.strip())
 assert "LOVE_SMOKE_OK version=11.5." in run1, run1
 assert "uid=20001 nnp=1" in run1, run1
@@ -274,33 +289,30 @@ assert save_file.is_file(), f"expected save file {save_file}"
 assert "LOVE_SMOKE_OK" in save_file.read_text(encoding="utf-8")
 assert save_file.stat().st_uid == 20001
 
-# 2. Headless .love run simulating PortMaster LD_LIBRARY_PATH ($rt1/lib:$rootfs/libs.aarch64).
+# 2. Headless .love run via shipped PortMaster love.txt ($LOVE_RUN) under UID 20001.
 out_file_2 = Path(out_dir) / "run2.txt"
-run2 = run_love(
-    f"{rt1}/lib:{rootfs}/libs.aarch64",
-    f"{rootfs}/love.aarch64",
-    [love_game],
+run2 = run_unpriv(
+    [
+        "bash",
+        "-eu",
+        "-c",
+        'DEVICE_ARCH=aarch64; source "$1/love.txt"; '
+        '[ "$LOVE_VERSION" = "11.5" ]; '
+        '[ "$RUNTIME_DIR" = "$1" ]; '
+        '[ "$LOVE_GPTK" = "love.aarch64" ]; '
+        '[ "$LOVE_BINARY" = "$1/love.aarch64" ]; '
+        'exec $LOVE_RUN "$2"',
+        "_",
+        rootfs,
+        love_game,
+    ],
     {"LOVE_SMOKE_OUT": str(out_file_2)},
 )
-print("=== headless .love run (UID 20001, PortMaster symlink + libs.aarch64) ===")
+print("=== headless .love run (UID 20001, shipped love.txt $LOVE_RUN, LD_BIND_NOW=1) ===")
 print(run2.strip())
 assert "LOVE_SMOKE_OK version=11.5." in run2, run2
 assert out_file_2.is_file() and "LOVE_SMOKE_OK" in out_file_2.read_text(encoding="utf-8")
+assert out_file_2.stat().st_uid == 20001
 PY
-
-# Verify love.txt exports expected PortMaster variables cleanly without clobbering Runtime 1.
-bash -eu -c '
-    DEVICE_ARCH=aarch64
-    LD_LIBRARY_PATH="'"$rt1"'/lib"
-    source "'"$rootfs"'/love.txt"
-    [ "$LOVE_VERSION" = "11.5" ]
-    [ "$RUNTIME_DIR" = "'"$rootfs"'" ]
-    [ "$LOVE_GPTK" = "love.aarch64" ]
-    [ "$LOVE_BINARY" = "'"$rootfs"'/love.aarch64" ]
-    case "$LOVE_RUN" in
-        "env LD_LIBRARY_PATH='"$rt1"'/lib:'"$rootfs"'/libs.aarch64 '"$rootfs"'/love.aarch64") ;;
-        *) echo "unexpected LOVE_RUN: $LOVE_RUN" >&2; exit 1 ;;
-    esac
-'
 
 echo "smoke_love.sh: all checks passed"

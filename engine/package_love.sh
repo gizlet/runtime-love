@@ -1,7 +1,8 @@
 #!/bin/sh
-# Packs LÖVE 11.5 (bin/love + lib/liblove-11.5.so + non-Runtime-1 shared libs),
-# PortMaster compatibility symlinks, love.txt, and copyright notices into a
-# deterministic runtime.sqfs with zero duplicate libc6/Mesa/ALSA/SDL2 libraries.
+# Packs LÖVE 11.5 (bin/love Runtime 1 launcher wrapper + lib/love.bin +
+# lib/liblove-11.5.so + non-Runtime-1 shared libs), PortMaster compatibility
+# symlinks, love.txt, and copyright notices into a deterministic runtime.sqfs
+# with zero duplicate libc6/Mesa/ALSA/SDL2 libraries.
 set -eu
 
 out=$1
@@ -11,7 +12,7 @@ unpack=/tmp/debs-unpack
 mkdir -p "$root/bin" "$root/lib" "$root/usr/bin" "$root/usr/share/doc" "$stage" "$unpack"
 
 tar -xzf /in/payload.tar.gz -C "$stage"
-install -m 0755 "$stage/bin/love" "$root/bin/love"
+install -m 0755 "$stage/bin/love" "$root/lib/love.bin"
 cp -a "$stage/lib/." "$root/lib/"
 cp -a "$stage/doc/." "$root/usr/share/doc/"
 
@@ -25,6 +26,9 @@ for libdir in "$unpack/usr/lib/aarch64-linux-gnu" "$unpack/lib/aarch64-linux-gnu
     [ -d "$libdir" ] || continue
     for entry in "$libdir"/*.so*; do
         [ -e "$entry" ] || [ -L "$entry" ] || continue
+        case "${entry##*/}" in
+            libbrotlienc.so*) continue ;;
+        esac
         cp -a "$entry" "$root/lib/"
     done
 done
@@ -59,7 +63,64 @@ for notice in /in/notices/*; do
     install -m 0644 "$notice" "$root/usr/share/doc/$pkg/copyright"
 done
 
-# PortMaster compatibility symlinks (all relative, zero cycles).
+# Launcher wrapper at bin/love: always starts lib/love.bin through Gizlet OS
+# Runtime 1's ld-linux-aarch64.so.1 (or gizlet-run) so it never depends on a
+# host /lib/ld-linux-aarch64.so.1 interpreter or host glibc.
+cat > "$root/bin/love" <<'EOF'
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Gizlet OS Runtime 1 launcher wrapper for LÖVE 11.5.
+set -eu
+
+self=$0
+if command -v readlink >/dev/null 2>&1 && resolved=$(readlink -f "$self" 2>/dev/null); then
+    self=$resolved
+fi
+bin_dir=$(CDPATH='' cd -- "$(dirname -- "$self")" && pwd)
+runtime_dir=$(CDPATH='' cd -- "$bin_dir/.." && pwd)
+love_elf="$runtime_dir/lib/love.bin"
+
+rt1="${GIZLET_RUNTIME_1:-/data/device/runtime/1}"
+loader="$rt1/lib/ld-linux-aarch64.so.1"
+
+extra_libs=${LD_LIBRARY_PATH:-}
+while [ "${extra_libs#:}" != "$extra_libs" ]; do extra_libs=${extra_libs#:}; done
+while [ "${extra_libs%:}" != "$extra_libs" ]; do extra_libs=${extra_libs%:}; done
+if [ -n "$extra_libs" ]; then
+    lib_path="$rt1/lib:$extra_libs:$runtime_dir/lib"
+else
+    lib_path="$rt1/lib:$runtime_dir/lib"
+fi
+
+if [ -x "$loader" ]; then
+    if [ -d "$rt1/share/glvnd/egl_vendor.d" ] && [ -z "${__EGL_VENDOR_LIBRARY_DIRS:-}" ]; then
+        export __EGL_VENDOR_LIBRARY_DIRS="$rt1/share/glvnd/egl_vendor.d"
+    fi
+    if [ -d "$rt1/lib/dri" ] && [ -z "${LIBGL_DRIVERS_PATH:-}" ]; then
+        export LIBGL_DRIVERS_PATH="$rt1/lib/dri"
+    fi
+    if [ -d "$rt1/lib/gbm" ] && [ -z "${GBM_BACKENDS_PATH:-}" ]; then
+        export GBM_BACKENDS_PATH="$rt1/lib/gbm"
+    fi
+    if [ -d "$rt1/share/alsa" ]; then
+        [ -n "${ALSA_CONFIG_DIR:-}" ] || export ALSA_CONFIG_DIR="$rt1/share/alsa"
+        [ -n "${ALSA_CONFIG_PATH:-}" ] || export ALSA_CONFIG_PATH="$rt1/share/alsa/alsa.conf"
+    fi
+    exec "$loader" --argv0 "$0" --library-path "$lib_path" "$love_elf" "$@"
+fi
+
+if [ -x "$rt1/bin/gizlet-run" ]; then
+    export LD_LIBRARY_PATH="$lib_path"
+    exec "$rt1/bin/gizlet-run" "$love_elf" "$@"
+fi
+
+printf 'love: Gizlet OS Runtime 1 loader not found at %s\n' "$loader" >&2
+exit 127
+EOF
+chmod 0755 "$root/bin/love"
+
+# PortMaster compatibility symlinks (all relative, zero cycles; all route
+# through the bin/love Runtime 1 launcher wrapper).
 for name in love love.aarch64 love_11.5 love_11.4; do
     ln -s bin/love "$root/$name"
 done
@@ -83,22 +144,20 @@ unset _gizlet_love_dir
 
 export LOVE_GPTK="love.${DEVICE_ARCH:-aarch64}"
 export LOVE_BINARY="$RUNTIME_DIR/love.${DEVICE_ARCH:-aarch64}"
-export LOVE_RUN="env LD_LIBRARY_PATH=${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$RUNTIME_DIR/libs.${DEVICE_ARCH:-aarch64} $LOVE_BINARY"
+export LOVE_RUN="$LOVE_BINARY"
 EOF
 chmod 0644 "$root/love.txt"
 
-# Normalize ELF DT_RUNPATH so bin/love and bundled shared libraries locate sibling
-# libraries in lib/ after LD_LIBRARY_PATH (Runtime 1 always takes precedence),
+# Normalize ELF DT_RUNPATH on lib/love.bin and all bundled shared libraries to
+# $ORIGIN so sibling libraries in lib/ resolve after Runtime 1's --library-path,
 # with zero leaked build paths and zero legacy DT_RPATH entries.
-patchelf --remove-rpath "$root/bin/love"
-patchelf --set-rpath '$ORIGIN/../lib' "$root/bin/love"
-for so in "$root"/lib/*.so*; do
-    [ -f "$so" ] && [ ! -L "$so" ] || continue
-    patchelf --remove-rpath "$so"
-    patchelf --set-rpath '$ORIGIN' "$so"
+for elf in "$root/lib/love.bin" "$root"/lib/*.so*; do
+    [ -f "$elf" ] && [ ! -L "$elf" ] || continue
+    patchelf --remove-rpath "$elf"
+    patchelf --set-rpath '$ORIGIN' "$elf"
 done
 
-for elf in "$root/bin/love" "$root"/lib/*.so*; do
+for elf in "$root/lib/love.bin" "$root"/lib/*.so*; do
     [ -f "$elf" ] && [ ! -L "$elf" ] || continue
     dyn=$(readelf -dW "$elf")
     if printf '%s\n' "$dyn" | grep -q '(RPATH)'; then
@@ -107,12 +166,8 @@ for elf in "$root/bin/love" "$root"/lib/*.so*; do
         exit 1
     fi
     runpath=$(printf '%s\n' "$dyn" | sed -n 's/.*(RUNPATH).*\[\(.*\)\]/\1/p')
-    case "$elf" in
-        "$root/bin/love") expected='$ORIGIN/../lib' ;;
-        *) expected='$ORIGIN' ;;
-    esac
-    if [ "$runpath" != "$expected" ]; then
-        echo "ERROR: unexpected DT_RUNPATH '$runpath' (expected '$expected') in $elf" >&2
+    if [ "$runpath" != '$ORIGIN' ]; then
+        echo "ERROR: unexpected DT_RUNPATH '$runpath' (expected '\$ORIGIN') in $elf" >&2
         exit 1
     fi
     if printf '%s\n' "$dyn" | grep -qE '\(NEEDED\).*\[(libcairo|libX11|libGL\.so|libGLX)'; then
@@ -150,6 +205,7 @@ abs_links=$(find "$root" -type l -lname '/*')
 
 for req in \
     bin/love \
+    lib/love.bin \
     love \
     love.aarch64 \
     love_11.5 \
