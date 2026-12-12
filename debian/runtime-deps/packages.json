@@ -1,0 +1,25 @@
+{
+ "snapshot": "20261208T000000Z",
+ "suite": "forky",
+ "architecture": "arm64",
+ "required": false,
+ "packages": [
+  "libfreetype6",
+  "libluajit-5.1-2",
+  "libmodplug1",
+  "libmpg123-0t64",
+  "libogg0",
+  "libopenal1",
+  "libvorbis0a",
+  "libvorbisfile3"
+ ],
+ "prefer": {},
+ "exclude": [
+  "gcc-16-base",
+  "libc-gconv-modules-extra",
+  "libc6",
+  "libgcc-s1",
+  "libstdc++6",
+  "zlib1g"
+ ]
+}

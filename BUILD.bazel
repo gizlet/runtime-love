@@ -1,0 +1,11 @@
+exports_files(["LICENSE", "README.md", "gizlet.toml"], visibility = ["//visibility:public"])
+
+alias(
+    name = "runtime",
+    actual = "//engine:runtime",
+)
+
+alias(
+    name = "love_smoke_test",
+    actual = "//engine:love_smoke_test",
+)

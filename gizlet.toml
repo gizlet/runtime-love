@@ -1,0 +1,23 @@
+id = "io.gizlet.runtime-love"
+name = "LÖVE 11.5 Runtime"
+version = "11.5.0"
+kind = "runtime"
+description = "Shared LÖVE 11.5 (Love2D) ARM64 runtime for Gizlet OS PortMaster ports, linking Runtime 1 SDL2, Mesa EGL/GLES, ALSA, and glibc."
+color = "#EA316E"
+license = "Zlib"
+runtime = 1
+
+[names]
+zh-CN = "LÖVE 11.5 运行时"
+
+[descriptions]
+zh-CN = "适用于 Gizlet OS PortMaster 移植游戏的共享 LÖVE 11.5 (Love2D) 运行时，复用 Runtime 1 的 SDL2、Mesa EGL/GLES、ALSA 与 glibc。"
+
+[links]
+website = "https://github.com/gizlet/runtime-love"
+
+[[packages]]
+target = "aarch64-unknown-linux-gnu"
+tier = "lite"
+rootfs = "runtime.sqfs"
+mount_names = ["love_11.5.squashfs", "love_11.4.squashfs"]
