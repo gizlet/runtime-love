@@ -2,13 +2,15 @@
 
 Shared **LÖVE 11.5** (Love2D) ARM64 engine runtime (`io.gizlet.runtime-love`) for Gizlet OS PortMaster ports, built with **Bazel + `@gizlet_os`** as a Schema 3 `kind = "runtime"` package sharing Gizlet OS `Runtime 1`.
 
+This revision requires Runtime 1 from Gizlet OS v0.11.9 or later, providing `libfreetype.so.6` and `libpng16.so.16` ([Gizlet OS #217](https://github.com/gizlet/os/pull/217)). Update the system runtime before installing this revision on an older card. The ARM64 smoke test loads the shared libraries from the Runtime 1 fixture.
+
 ## Layout (`runtime.sqfs`)
 
 Mounted by `io.gizlet.runtime-pm` under `mount_names = ["love_11.5.squashfs", "love_11.4.squashfs"]`:
 
 - `bin/love` — Runtime 1 launcher wrapper invoking `lib/love.bin` through `${GIZLET_RUNTIME_1:-/data/device/runtime/1}/lib/ld-linux-aarch64.so.1` (or `gizlet-run`)
 - `love`, `love.aarch64`, `love_11.5`, `love_11.4`, `bin/love.aarch64`, `usr/bin/love` — relative compatibility symlinks to `bin/love`
-- `lib/` (with `libs.aarch64 -> lib` symlink) — `love.bin` (LÖVE 11.5 ARM64 ELF with `DT_RUNPATH=$ORIGIN`, GLES preferred via `-DLOVE_GRAPHICS_USE_OPENGLES=1`), `liblove-11.5.so`, and non-Runtime-1 shared libraries from Debian `forky` snapshot `20261208T000000Z` (LuaJIT 2.1, OpenAL Soft, FreeType + libpng16/libbrotli/libbz2, Ogg/Vorbis/Vorbisfile, clean Cairo-free `libtheoradec`, MPG123, ModPlug)
+- `lib/` (with `libs.aarch64 -> lib` symlink) — `love.bin` (LÖVE 11.5 ARM64 ELF with `DT_RUNPATH=$ORIGIN`, GLES preferred via `-DLOVE_GRAPHICS_USE_OPENGLES=1`), `liblove-11.5.so`, and non-Runtime-1 shared libraries from Debian `forky` snapshot `20261208T000000Z` (LuaJIT 2.1, OpenAL Soft, Ogg/Vorbis/Vorbisfile, clean Cairo-free `libtheoradec`, MPG123, ModPlug)
 - `love.txt` — PortMaster runtime environment helper
 - `usr/share/doc/<pkg>/copyright` — embedded license & copyright notices
 

@@ -26,9 +26,6 @@ for libdir in "$unpack/usr/lib/aarch64-linux-gnu" "$unpack/lib/aarch64-linux-gnu
     [ -d "$libdir" ] || continue
     for entry in "$libdir"/*.so*; do
         [ -e "$entry" ] || [ -L "$entry" ] || continue
-        case "${entry##*/}" in
-            libbrotlienc.so*) continue ;;
-        esac
         cp -a "$entry" "$root/lib/"
     done
 done
@@ -181,6 +178,7 @@ chmod -R u-s,g-s "$root"
 
 # Assert zero forbidden Runtime 1 system libraries are bundled in runtime.sqfs.
 forbidden=$(find "$root" \( \( -type f -o -type l \) \( \
+    -name 'libpng16.so*' -o -name 'libfreetype.so*' -o \
     -name 'libc.so*' -o -name 'ld-linux-aarch64.so*' -o \
     -name 'libm.so*' -o -name 'libmvec.so*' -o -name 'libpthread.so*' -o \
     -name 'libdl.so*' -o -name 'librt.so*' -o -name 'libresolv.so*' -o \
@@ -217,8 +215,6 @@ for req in \
     lib/liblove-11.5.so \
     lib/libluajit-5.1.so.2 \
     lib/libopenal.so.1 \
-    lib/libfreetype.so.6 \
-    lib/libpng16.so.16 \
     lib/libogg.so.0 \
     lib/libvorbis.so.0 \
     lib/libvorbisfile.so.3 \
