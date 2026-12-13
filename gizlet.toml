@@ -1,6 +1,6 @@
 id = "io.gizlet.runtime-love"
 name = "LÖVE 11.5 Runtime"
-version = "11.5.0"
+version = "11.5.1"
 kind = "runtime"
 description = "Shared LÖVE 11.5 (Love2D) ARM64 runtime for Gizlet OS PortMaster ports, linking Runtime 1 SDL2, Mesa EGL/GLES, ALSA, and glibc."
 color = "#EA316E"

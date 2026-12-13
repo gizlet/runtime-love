@@ -2,27 +2,6 @@
  "architecture": "arm64",
  "packages": [
   {
-   "name": "libbrotli1",
-   "path": "pool/main/b/brotli/libbrotli1_1.2.1-1_arm64.deb",
-   "sha256": "0fc8626dbda2d204cbb26ec57985728169ceec97de4a828d6d065eb1505be096",
-   "size": 294464,
-   "version": "1.2.1-1"
-  },
-  {
-   "name": "libbz2-1.0",
-   "path": "pool/main/b/bzip2/libbz2-1.0_1.0.8-7_arm64.deb",
-   "sha256": "7d87a67ac37cc1bdd98214a78b3269eaada01a6ce2e76e141fd3ab04943adc1f",
-   "size": 36392,
-   "version": "1.0.8-7"
-  },
-  {
-   "name": "libfreetype6",
-   "path": "pool/main/f/freetype/libfreetype6_2.15.0+dfsg-1_arm64.deb",
-   "sha256": "3d709de16d409e0164b0d20453ad209f00035cf0435afb74dde23cd69d8cadaf",
-   "size": 488500,
-   "version": "2.15.0+dfsg-1"
-  },
-  {
    "name": "libluajit-5.1-2",
    "path": "pool/main/l/luajit/libluajit-5.1-2_2.1.0+openresty20251030-1+b2_arm64.deb",
    "sha256": "3044f8f317768b2691ae53ccf0f69801dc661dbc91ea75464bd4325150976b2f",
@@ -70,13 +49,6 @@
    "sha256": "8f720e6fa38c199206ff7b6ecd6d5bc41d6bc35c4881b235c65b51afac7c078e",
    "size": 651804,
    "version": "1:1.25.2-2"
-  },
-  {
-   "name": "libpng16-16t64",
-   "path": "pool/main/libp/libpng1.6/libpng16-16t64_1.6.59-1_arm64.deb",
-   "sha256": "ce774653bdd2fc0b284d7c98f61c2ec84605d660e0f6d528979e961a71b5c241",
-   "size": 276464,
-   "version": "1.6.59-1"
   },
   {
    "name": "libvorbis0a",

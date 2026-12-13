@@ -4,7 +4,6 @@
  "architecture": "arm64",
  "required": false,
  "packages": [
-  "libfreetype6",
   "libluajit-5.1-2",
   "libmodplug1",
   "libmpg123-0t64",

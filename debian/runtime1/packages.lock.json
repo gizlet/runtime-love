@@ -30,11 +30,25 @@
    "version": "1.2.16.1-3"
   },
   {
+   "name": "libbrotli1",
+   "path": "pool/main/b/brotli/libbrotli1_1.2.1-1_arm64.deb",
+   "sha256": "0fc8626dbda2d204cbb26ec57985728169ceec97de4a828d6d065eb1505be096",
+   "size": 294464,
+   "version": "1.2.1-1"
+  },
+  {
    "name": "libbsd0",
    "path": "pool/main/libb/libbsd/libbsd0_0.12.2-3_arm64.deb",
    "sha256": "2e4ebe1b975367700ae4a45970e67a6c477043b891827f09c941ea5859f6a8ca",
    "size": 129772,
    "version": "0.12.2-3"
+  },
+  {
+   "name": "libbz2-1.0",
+   "path": "pool/main/b/bzip2/libbz2-1.0_1.0.8-7_arm64.deb",
+   "sha256": "7d87a67ac37cc1bdd98214a78b3269eaada01a6ce2e76e141fd3ab04943adc1f",
+   "size": 36392,
+   "version": "1.0.8-7"
   },
   {
    "name": "libc-gconv-modules-extra",
@@ -135,6 +149,13 @@
    "version": "3.8.2-1"
   },
   {
+   "name": "libfreetype6",
+   "path": "pool/main/f/freetype/libfreetype6_2.15.0+dfsg-1_arm64.deb",
+   "sha256": "3d709de16d409e0164b0d20453ad209f00035cf0435afb74dde23cd69d8cadaf",
+   "size": 488500,
+   "version": "2.15.0+dfsg-1"
+  },
+  {
    "name": "libgbm1",
    "path": "pool/main/m/mesa/libgbm1_26.2.8-2_arm64.deb",
    "sha256": "415c90c3980aa248d48dd4bcda3c1f331869340999ea81108e7b8f792805ddd9",
@@ -182,6 +203,13 @@
    "sha256": "7237eae7065e13453f7766f5bccb72cf7d062f87c59c783dfca391f5936f347e",
    "size": 40064,
    "version": "1.3.0-1"
+  },
+  {
+   "name": "libpng16-16t64",
+   "path": "pool/main/libp/libpng1.6/libpng16-16t64_1.6.59-1_arm64.deb",
+   "sha256": "ce774653bdd2fc0b284d7c98f61c2ec84605d660e0f6d528979e961a71b5c241",
+   "size": 276464,
+   "version": "1.6.59-1"
   },
   {
    "name": "libsensors-config",
