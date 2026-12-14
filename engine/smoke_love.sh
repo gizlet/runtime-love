@@ -27,7 +27,7 @@ tar -xzf "$rt1_tar" -C "$rt1"
 chmod -R a+rX,go-w "$rootfs" "$rt1"
 
 forbidden=$(find "$rootfs" \( \( -type f -o -type l \) \( \
-    -name 'libpng16.so*' -o -name 'libfreetype.so*' -o \
+    -name 'libopenal.so*' -o -name 'libpng16.so*' -o -name 'libfreetype.so*' -o \
     -name 'libc.so*' -o -name 'ld-linux-aarch64.so*' -o \
     -name 'libm.so*' -o -name 'libmvec.so*' -o -name 'libpthread.so*' -o \
     -name 'libdl.so*' -o -name 'librt.so*' -o -name 'libresolv.so*' -o \
@@ -54,7 +54,6 @@ for req in \
     love.txt \
     lib/liblove-11.5.so \
     lib/libluajit-5.1.so.2 \
-    lib/libopenal.so.1 \
     lib/libogg.so.0 \
     lib/libvorbis.so.0 \
     lib/libvorbisfile.so.3 \
@@ -96,7 +95,7 @@ check_relocations() {
 echo "=== lib/love.bin eager relocation check (Runtime 1 + \$ORIGIN RUNPATH) ==="
 ld_out=$(check_relocations "$rt1/lib" "$rootfs/lib/love.bin")
 echo "$ld_out"
-for rt1_lib in libSDL2-2.0.so.0 libc.so.6 libstdc++.so.6 libz.so.1 libfreetype.so.6 libpng16.so.16; do
+for rt1_lib in libSDL2-2.0.so.0 libc.so.6 libstdc++.so.6 libz.so.1 libfreetype.so.6 libpng16.so.16 libopenal.so.1; do
     if ! printf '%s\n' "$ld_out" | grep -Fq "$rt1_lib => $rt1/lib/$rt1_lib"; then
         echo "FAIL: expected $rt1_lib to resolve from Runtime 1 ($rt1/lib/$rt1_lib)" >&2
         exit 1

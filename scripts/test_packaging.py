@@ -77,6 +77,13 @@ class PackagingTests(unittest.TestCase):
             self.assertIn("libfreetype6", text)
             self.assertIn("io.gizlet.runtime-love-11.5.0-dev.1-source.tar", text)
 
+    def test_openal_is_provided_by_runtime1(self) -> None:
+        for folder in ("runtime-deps", "runtime1"):
+            lock = json.loads((PROJECT / "debian" / folder / "packages.lock.json").read_text())
+            packages = {p["name"] for p in lock["packages"]}
+            for package in ("libopenal1", "libopenal-data"):
+                self.assertEqual(package in packages, folder == "runtime1", package)
+
 
 if __name__ == "__main__":
     unittest.main()

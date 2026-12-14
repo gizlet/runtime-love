@@ -17,6 +17,8 @@
   "libgcc-s1",
   "libgl1-mesa-dri",
   "libgles2",
+  "libopenal-data",
+  "libopenal1",
   "libpng16-16t64",
   "libstdc++6",
   "libwayland-client0",
