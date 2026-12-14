@@ -34,14 +34,6 @@ if [ -d "$unpack/usr/share/luajit-2.1" ]; then
     mkdir -p "$root/usr/share"
     cp -a "$unpack/usr/share/luajit-2.1" "$root/usr/share/"
 fi
-if [ -d "$unpack/etc/openal" ]; then
-    mkdir -p "$root/etc"
-    cp -a "$unpack/etc/openal" "$root/etc/"
-fi
-if [ -d "$unpack/usr/share/openal" ]; then
-    mkdir -p "$root/usr/share"
-    cp -a "$unpack/usr/share/openal" "$root/usr/share/"
-fi
 
 for doc in "$unpack"/usr/share/doc/*; do
     [ -d "$doc" ] || [ -L "$doc" ] || continue
@@ -178,7 +170,7 @@ chmod -R u-s,g-s "$root"
 
 # Assert zero forbidden Runtime 1 system libraries are bundled in runtime.sqfs.
 forbidden=$(find "$root" \( \( -type f -o -type l \) \( \
-    -name 'libpng16.so*' -o -name 'libfreetype.so*' -o \
+    -name 'libopenal.so*' -o -name 'libpng16.so*' -o -name 'libfreetype.so*' -o \
     -name 'libc.so*' -o -name 'ld-linux-aarch64.so*' -o \
     -name 'libm.so*' -o -name 'libmvec.so*' -o -name 'libpthread.so*' -o \
     -name 'libdl.so*' -o -name 'librt.so*' -o -name 'libresolv.so*' -o \
@@ -214,7 +206,6 @@ for req in \
     love.txt \
     lib/liblove-11.5.so \
     lib/libluajit-5.1.so.2 \
-    lib/libopenal.so.1 \
     lib/libogg.so.0 \
     lib/libvorbis.so.0 \
     lib/libvorbisfile.so.3 \
